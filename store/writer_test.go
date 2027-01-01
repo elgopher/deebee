@@ -66,6 +66,33 @@ func TestStore_Writer(t *testing.T) {
 
 }
 
+func TestStore_WriterAfterClockRollback(t *testing.T) {
+	// A version in the future simulates the wall clock moving backwards.
+	future := time.Now().UTC().Add(time.Hour).Truncate(time.Second)
+	dir := tests.TempDir(t)
+	s, err := store.Open(dir)
+	require.NoError(t, err)
+	tests.WriteData(t, s, []byte("initial"))
+	tests.WriteData(t, s, []byte("future"), store.WriteTime(future))
+
+	// Importing an older version must not move the latest timestamp backwards.
+	past := future.Add(-2 * time.Hour)
+	imported := tests.WriteData(t, s, []byte("past"), store.WriteTime(past))
+	assert.Equal(t, past, imported.Time)
+
+	for i := 1; i <= 2; i++ {
+		v := tests.WriteData(t, s, []byte("new"))
+		assert.True(t, v.Time.Equal(future.Add(time.Duration(i)*time.Millisecond)), "version time: %v", v.Time)
+	}
+	assert.Equal(t, []byte("new"), tests.ReadData(t, s))
+
+	s, err = store.Open(dir)
+	require.NoError(t, err)
+	v := tests.WriteData(t, s, []byte("reopened"))
+	assert.True(t, v.Time.Equal(future.Add(3*time.Millisecond)), "version time after reopen: %v", v.Time)
+	assert.Equal(t, []byte("reopened"), tests.ReadData(t, s))
+}
+
 func TestWriter_Write(t *testing.T) {
 
 	t.Run("should return length of data and nil error", func(t *testing.T) {

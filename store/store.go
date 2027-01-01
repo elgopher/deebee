@@ -110,14 +110,16 @@ func (s *Store) Writer(options ...WriterOption) (Writer, error) {
 type WriterOption func(*WriterOptions) error
 
 type WriterOptions struct {
-	time time.Time
-	sync func(*os.File) error
+	time         time.Time
+	explicitTime bool
+	sync         func(*os.File) error
 }
 
 // WriteTime is not named Time to avoid name conflict with ReaderOption
 func WriteTime(t time.Time) WriterOption {
 	return func(o *WriterOptions) error {
 		o.time = t
+		o.explicitTime = true
 		return nil
 	}
 }
