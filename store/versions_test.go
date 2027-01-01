@@ -59,6 +59,20 @@ func TestStore_Versions(t *testing.T) {
 	})
 }
 
+func TestStore_VersionsWithinSecond(t *testing.T) {
+	s := tests.OpenStore(t)
+	start := time.Unix(1000, 0).UTC()
+	later := start.Add(time.Millisecond)
+	tests.WriteData(t, s, []byte("second"), store.WriteTime(later))
+	tests.WriteData(t, s, []byte("first"), store.WriteTime(start))
+
+	versions := readVersions(t, s)
+	require.Len(t, versions, 2)
+	assert.Equal(t, start, versions[0].Time)
+	assert.Equal(t, later, versions[1].Time)
+	assert.Equal(t, []byte("second"), tests.ReadData(t, s))
+}
+
 func TestStore_DeleteVersion(t *testing.T) {
 
 	t.Run("should return error when version does not exist", func(t *testing.T) {

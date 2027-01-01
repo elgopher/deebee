@@ -13,7 +13,6 @@ import (
 
 func (s *Store) openWriter(options []WriterOption) (Writer, error) {
 	opts := &WriterOptions{
-		time: s.nextVersionTime(),
 		sync: (*os.File).Sync,
 	}
 	for _, apply := range options {
@@ -25,6 +24,14 @@ func (s *Store) openWriter(options []WriterOption) (Writer, error) {
 		}
 	}
 
+	if !opts.explicitTime {
+		var err error
+		opts.time, err = s.nextVersionTime()
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	name := s.dataFilename(opts.time)
 	file, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0664)
 	if os.IsExist(err) {
@@ -32,6 +39,12 @@ func (s *Store) openWriter(options []WriterOption) (Writer, error) {
 	}
 	if err != nil {
 		return nil, fmt.Errorf("error opening the file %s for writing: %w", name, err)
+	}
+	if opts.explicitTime {
+		// Imports can arrive out of order. Check committed versions on the next automatic write.
+		s.lastVersionTime = time.Time{}
+	} else {
+		s.lastVersionTime = opts.time
 	}
 	w := &writer{
 		file:     file,
@@ -43,13 +56,24 @@ func (s *Store) openWriter(options []WriterOption) (Writer, error) {
 	return w, nil
 }
 
-func (s *Store) nextVersionTime() time.Time {
-	t := time.Now()
-	if s.lastVersionTime == t {
-		t = t.Add(time.Nanosecond)
+func (s *Store) nextVersionTime() (time.Time, error) {
+	last := s.lastVersionTime
+	if last.IsZero() {
+		versions, err := s.Versions()
+		if err != nil {
+			return time.Time{}, err
+		}
+		if len(versions) > 0 {
+			last = versions[len(versions)-1].Time
+		}
 	}
-	s.lastVersionTime = t
-	return t
+
+	// Compare wall times, since the monotonic clock is not stored in filenames.
+	now := time.Now().Round(0)
+	if !now.After(last) {
+		return last.Add(time.Millisecond), nil
+	}
+	return now, nil
 }
 
 type writer struct {

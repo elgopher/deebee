@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"io/ioutil"
+	"sort"
 )
 
 func (s *Store) versions() ([]Version, error) {
@@ -36,6 +37,11 @@ func (s *Store) versions() ([]Version, error) {
 			versions = append(versions, v)
 		}
 	}
+	// Filenames omit trailing fractional zeros, so lexical order can put a
+	// whole second after a version written one millisecond later.
+	sort.Slice(versions, func(i, j int) bool {
+		return versions[i].Time.Before(versions[j].Time)
+	})
 	return versions, nil
 }
 
